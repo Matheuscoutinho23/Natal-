@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nossa Noite de Natal — Edição Plataforma</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0; background: #0b132b; color: #f8fafc;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100vh; overflow: hidden;
+    }
+    .topbar {
+      width: 100%; max-width: 800px; display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 12px; font-size: 0.9rem; color: #fde68a;
+    }
+    .topbar a { color: #cbd5e1; text-decoration: none; font-size: 0.85rem; }
+    canvas {
+      background: #0f172a; border: 3px solid #334155; border-radius: 10px;
+      max-width: 100vw; max-height: 68vh; touch-action: none; image-rendering: pixelated;
+    }
+    .controls {
+      margin-top: 10px; width: 100%; max-width: 520px; display: flex; justify-content: space-between; padding: 0 20px;
+    }
+    .btn-row { display: flex; gap: 10px; }
+    .cbtn {
+      width: 60px; height: 54px; background: rgba(30,41,59,0.9); color: #fff;
+      border: 2px solid #475569; border-radius: 12px; font-size: 1.2rem; font-weight: bold;
+    }
+    .jump { background: #4d7c0f; border-color: #a3e635; }
+    .act { background: #b45309; border-color: #fcd34d; }
+    .modal {
+      position: fixed; inset: 0; background: rgba(2,6,23,0.78);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 20;
+    }
+    .modal-box {
+      background: #1e293b; border: 2px solid #fbbf24; border-radius: 14px;
+      max-width: 420px; width: 100%; padding: 20px; text-align: center;
+    }
+    .modal-box h2 { color: #fde68a; margin-bottom: 10px; font-size: 1.25rem; }
+    .modal-box p { color: #e2e8f0; line-height: 1.5; font-size: 0.95rem; margin-bottom: 16px; }
+    .modal-box button {
+      background: #4d7c0f; color: #f7fee7; border: none; border-radius: 8px;
+      padding: 10px 22px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="index.html">&larr; Menu</a>
+    <span id="hud">Blocos: 0/4</span>
+  </div>
+  <canvas id="game" width="760" height="400"></canvas>
+  <div class="controls">
+    <div class="btn-row">
+      <button class="cbtn" id="leftBtn">&larr;</button>
+      <button class="cbtn" id="rightBtn">&rarr;</button>
+    </div>
+    <div class="btn-row">
+      <button class="cbtn act" id="actBtn">E</button>
+      <button class="cbtn jump" id="jumpBtn">&uarr;</button>
+    </div>
+  </div>
+  <div class="modal" id="modal">
+    <div class="modal-box">
+      <h2 id="mTitle"></h2>
+      <p id="mText"></p>
+      <button id="mClose">Continuar</button>
+    </div>
+  </div>
+  <script>
+    const c = document.getElementById('game'), ctx = c.getContext('2d');
+    const modal = document.getElementById('modal'), mTitle = document.getElementById('mTitle'), mText = document.getElementById('mText');
+    document.getElementById('mClose').onclick = () => modal.style.display = 'none';
+
+    const groundY = 330;
+    const player = { x: 80, y: groundY, vx: 0, vy: 0, onGround: true };
+    const dog = { x: 45, y: groundY };
+    const keys = {};
+    let camX = 0;
+
+    const blocks = [
+      { x: 300, y: 230, hit: false, title: 'Memória 1 — A Escola', text: 'A gente se conheceu lá atrás na escola — e desde a piada da altura eu já sabia que você era diferente.' },
+      { x: 640, y: 220, hit: false, title: 'Memória 2 — "Amor"', text: 'A confusão no contato do celular e o jeito que você sempre me chamou de Amor.' },
+      { x: 980, y: 225, hit: false, title: 'Memória 3 — Nossos Presentes', text: 'Nosso ritual de trocar canecas, camisas e lembranças simples que sempre têm a nossa cara.' },
+      { x: 1320, y: 220, hit: false, title: 'Memória 4 — 8 Anos', text: 'Oito anos caminhando juntos, crescendo e escolhendo um ao outro todos os dias.' }
+    ];
+    const snowmanX = 1520, grinchX = 1580, treeX = 1720;
+    const snow = Array.from({length: 80}, () => ({ x: Math.random()*760, y: Math.random()*400, r: 1+Math.random()*2, s: 0.5+Math.random() }));
+
+    function show(t, txt) { mTitle.textContent = t; mText.textContent = txt; modal.style.display = 'flex'; }
+    function jump() { if (player.onGround && modal.style.display !== 'flex') { player.vy = -12.5; player.onGround = false; } }
+    function interact() {
+      if (modal.style.display === 'flex') { modal.style.display = 'none'; return; }
+      if (Math.abs(player.x - grinchX) < 50) {
+        show('Grinch', 'Ah, você não gosta do Natal? Eu também não. Também não gostaria de estar aqui no frio, sei que você prefere o calor.');
+        return;
+      }
+      if (Math.abs(player.x - snowmanX) < 40) {
+        show('Boneco de Neve Rabugento', 'Ele parece concordar com você sobre esse frio todo.');
+        return;
+      }
+      if (Math.abs(player.x - treeX) < 70) {
+        const count = blocks.filter(b => b.hit).length;
+        if (count < 4) show('Árvore de Natal', `Bata nos ${4 - count} blocos ? que faltam antes de encerrar a fase.`);
+        else show('Feliz 8 Anos, Amor!', 'O Natal pode até não ser seu feriado favorito, mas ter você ao meu lado nesses 8 anos é o meu maior presente!');
+      }
+    }
+    function updateHud() {
+      document.getElementById('hud').textContent = `Blocos: ${blocks.filter(b => b.hit).length}/4`;
+    }
+
+    window.addEventListener('keydown', e => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.key === ' ' || e.key.toLowerCase() === 'w' || e.key === 'ArrowUp') jump();
+      if (e.key.toLowerCase() === 'e') interact();
+    });
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+    const bindHold = (id, k) => {
+      const el = document.getElementById(id);
+      el.addEventListener('touchstart', e => { e.preventDefault(); keys[k] = true; });
+      el.addEventListener('touchend', e => { e.preventDefault(); keys[k] = false; });
+      el.addEventListener('mousedown', () => keys[k] = true);
+      el.addEventListener('mouseup', () => keys[k] = false);
+      el.addEventListener('mouseleave', () => keys[k] = false);
+    };
+    bindHold('leftBtn', 'arrowleft');
+    bindHold('rightBtn', 'arrowright');
+    document.getElementById('jumpBtn').addEventListener('touchstart', e => { e.preventDefault(); jump(); });
+    document.getElementById('jumpBtn').onclick = jump;
+    document.getElementById('actBtn').onclick = interact;
+
+    function loop() {
+      if (modal.style.display !== 'flex') {
+        player.vx = 0;
+        if (keys['arrowleft'] || keys['a']) player.vx = -4.2;
+        if (keys['arrowright'] || keys['d']) player.vx = 4.2;
+        player.x = Math.max(20, Math.min(1820, player.x + player.vx));
+        player.vy += 0.65;
+        player.y += player.vy;
+        if (player.y >= groundY) { player.y = groundY; player.vy = 0; player.onGround = true; }
+
+        for (const b of blocks) {
+          if (Math.abs(player.x - b.x) < 26 && player.vy < 0 && player.y - 28 <= b.y + 32 && player.y - 28 >= b.y) {
+            player.vy = 1;
+            if (!b.hit) { b.hit = true; updateHud(); }
+            show(b.title, b.text);
+          }
+        }
+        dog.x += (player.x - 32 - dog.x) * 0.12;
+        dog.y += (player.y - dog.y) * 0.15;
+        camX = Math.max(0, Math.min(1120, player.x - 280));
+      }
+
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.save(); ctx.translate(-camX, 0);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, groundY, 1900, 12);
+      ctx.fillStyle = '#334155'; ctx.fillRect(0, groundY+12, 1900, 60);
+
+      for (const b of blocks) {
+        ctx.fillStyle = b.hit ? '#64748b' : '#f59e0b';
+        ctx.fillRect(b.x-16, b.y, 32, 32);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 20px monospace';
+        ctx.fillText(b.hit ? '✓' : '?', b.x-6, b.y+23);
+      }
+      // Snowman & Grinch
+      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(snowmanX, groundY-10, 11, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(snowmanX, groundY-25, 8, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#4d7c0f'; ctx.fillRect(grinchX-7, groundY-24, 14, 24);
+      ctx.fillStyle = '#84cc16'; ctx.fillRect(grinchX-6, groundY-30, 12, 9);
+      if (Math.abs(player.x - grinchX) < 50) {
+        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('[E / AÇÃO]', grinchX-28, grinchX ? groundY-42 : 0);
+      }
+      // Tree + Boyfriend
+      ctx.fillStyle = '#78350f'; ctx.fillRect(treeX-10, groundY-22, 20, 22);
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath(); ctx.moveTo(treeX, groundY-120); ctx.lineTo(treeX-52, groundY-16); ctx.lineTo(treeX+52, groundY-16); ctx.fill();
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(treeX, groundY-123, 8, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#1e3a5f'; ctx.fillRect(treeX-52, groundY-22, 16, 22);
+      ctx.fillStyle = '#d4a373'; ctx.fillRect(treeX-49, groundY-31, 10, 9);
+
+      // Dog & Player
+      ctx.fillStyle = '#9ca3af'; ctx.fillRect(dog.x-6, dog.y-8, 12, 8);
+      ctx.fillStyle = '#7dd3fc'; ctx.fillRect(dog.x-4, dog.y-8, 8, 5);
+      ctx.fillStyle = '#4f5d2f'; ctx.fillRect(player.x-8, player.y-18, 16, 18);
+      ctx.fillStyle = '#c68c63'; ctx.fillRect(player.x-6, player.y-28, 12, 10);
+      ctx.fillStyle = '#1f1f1f'; ctx.fillRect(player.x-9, player.y-32, 18, 12);
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (const s of snow) {
+        s.y += s.s; if (s.y > 400) { s.y = -4; s.x = Math.random()*760; }
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nossa Noite de Natal — Vila RPG</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0; background: #0b132b; color: #f8fafc;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100vh; overflow: hidden;
+    }
+    .topbar {
+      width: 100%; max-width: 800px; display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 12px; font-size: 0.9rem; color: #fde68a;
+    }
+    .topbar a { color: #cbd5e1; text-decoration: none; font-size: 0.85rem; }
+    canvas {
+      background: #0f172a; border: 3px solid #334155; border-radius: 10px;
+      max-width: 100vw; max-height: 68vh; touch-action: none; image-rendering: pixelated;
+    }
+    .controls {
+      margin-top: 10px; display: flex; gap: 18px; align-items: center; justify-content: center;
+    }
+    .dpad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); gap: 4px; }
+    .cbtn {
+      background: rgba(30, 41, 59, 0.9); color: #f8fafc; border: 2px solid #475569;
+      border-radius: 10px; font-size: 1.1rem; font-weight: bold; display: flex; align-items: center; justify-content: center;
+    }
+    .cbtn:active { background: #4d7c0f; border-color: #a3e635; }
+    .act-btn {
+      width: 78px; height: 78px; border-radius: 50%; background: #b45309; border: 3px solid #fcd34d;
+      color: #fffbeb; font-weight: 800; font-size: 0.85rem;
+    }
+    .act-btn:active { background: #d97706; }
+    .modal {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 20;
+    }
+    .modal-box {
+      background: #1e293b; border: 2px solid #fbbf24; border-radius: 14px;
+      max-width: 420px; width: 100%; padding: 20px; text-align: center;
+    }
+    .modal-box h2 { color: #fde68a; margin-bottom: 10px; font-size: 1.25rem; }
+    .modal-box p { color: #e2e8f0; line-height: 1.5; font-size: 0.95rem; margin-bottom: 16px; }
+    .modal-box button {
+      background: #4d7c0f; color: #f7fee7; border: none; border-radius: 8px;
+      padding: 10px 22px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="index.html">&larr; Menu</a>
+    <span id="hud">Memórias: 0/4</span>
+  </div>
+  <canvas id="game" width="760" height="440"></canvas>
+  <div class="controls">
+    <div class="dpad">
+      <div></div><button class="cbtn" data-dir="up">&uarr;</button><div></div>
+      <button class="cbtn" data-dir="left">&larr;</button><div></div><button class="cbtn" data-dir="right">&rarr;</button>
+      <div></div><button class="cbtn" data-dir="down">&darr;</button><div></div>
+    </div>
+    <button class="act-btn" id="actBtn">AÇÃO<br>(E)</button>
+  </div>
+  <div class="modal" id="modal">
+    <div class="modal-box">
+      <h2 id="mTitle"></h2>
+      <p id="mText"></p>
+      <button id="mClose">Fechar</button>
+    </div>
+  </div>
+  <script>
+    const c = document.getElementById('game'), ctx = c.getContext('2d');
+    const modal = document.getElementById('modal'), mTitle = document.getElementById('mTitle'), mText = document.getElementById('mText');
+    document.getElementById('mClose').onclick = () => modal.style.display = 'none';
+
+    const player = { x: 90, y: 240, spd: 3.2, dir: 1 };
+    const dog = { x: 60, y: 255 };
+    const keys = {};
+    const snow = Array.from({length: 70}, () => ({ x: Math.random()*760, y: Math.random()*440, r: 1+Math.random()*2, s: 0.4+Math.random()*0.9 }));
+
+    const memories = [
+      { id: 1, x: 180, y: 150, got: false, title: 'Memória 1 — A Escola', text: 'A gente se conheceu lá atrás na escola — e desde a piada da altura eu já sabia que você era diferente.' },
+      { id: 2, x: 310, y: 310, got: false, title: 'Memória 2 — "Amor"', text: 'A confusão no contato do celular e o jeito que você sempre me chamou de Amor.' },
+      { id: 3, x: 430, y: 150, got: false, title: 'Memória 3 — Nossos Presentes', text: 'Nosso ritual de trocar canecas, camisas e lembranças simples que sempre têm a nossa cara.' },
+      { id: 4, x: 540, y: 310, got: false, title: 'Memória 4 — 8 Anos', text: 'Oito anos caminhando juntos, crescendo e escolhendo um ao outro todos os dias.' }
+    ];
+    const snowman = { x: 595, y: 235, title: 'Boneco de Neve Rabugento', text: 'Ele olha para você com cara de quem também não pediu para ficar nesse frio.' };
+    const grinch = { x: 635, y: 215, title: 'Grinch', text: 'Ah, você não gosta do Natal? Eu também não. Também não gostaria de estar aqui no frio, sei que você prefere o calor.' };
+    const tree = { x: 700, y: 225 };
+
+    function show(title, text) { mTitle.textContent = title; mText.textContent = text; modal.style.display = 'flex'; }
+    function interact() {
+      if (modal.style.display === 'flex') { modal.style.display = 'none'; return; }
+      for (const m of memories) {
+        if (Math.hypot(player.x - m.x, player.y - m.y) < 42) {
+          if (!m.got) { m.got = true; updateHud(); }
+          show(m.title, m.text); return;
+        }
+      }
+      if (Math.hypot(player.x - grinch.x, player.y - grinch.y) < 42) { show(grinch.title, grinch.text); return; }
+      if (Math.hypot(player.x - snowman.x, player.y - snowman.y) < 42) { show(snowman.title, snowman.text); return; }
+      if (Math.hypot(player.x - tree.x, player.y - tree.y) < 60) {
+        const count = memories.filter(m => m.got).length;
+        if (count < 4) show('Árvore de Natal', `Ainda faltam ${4 - count} memórias pela vila antes do nosso encontro aqui.`);
+        else show('Feliz 8 Anos, Amor!', 'Pode até não ser o seu feriado favorito, mas cada ano ao seu lado é o melhor presente. Que venham as Partes 2, 3 e 4!');
+      }
+    }
+    function updateHud() {
+      document.getElementById('hud').textContent = `Memórias: ${memories.filter(m => m.got).length}/4`;
+    }
+
+    window.addEventListener('keydown', e => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.key.toLowerCase() === 'e' || e.key === ' ') interact();
+    });
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+    document.querySelectorAll('.cbtn').forEach(btn => {
+      const d = btn.dataset.dir;
+      const map = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
+      btn.addEventListener('touchstart', e => { e.preventDefault(); keys[map[d]] = true; });
+      btn.addEventListener('touchend', e => { e.preventDefault(); keys[map[d]] = false; });
+      btn.addEventListener('mousedown', () => keys[map[d]] = true);
+      btn.addEventListener('mouseup', () => keys[map[d]] = false);
+      btn.addEventListener('mouseleave', () => keys[map[d]] = false);
+    });
+    document.getElementById('actBtn').onclick = interact;
+
+    function drawGirl(x, y) {
+      ctx.fillStyle = '#1f1f1f'; ctx.fillRect(x-9, y-28, 18, 14); // curls
+      ctx.fillStyle = '#c68c63'; ctx.fillRect(x-6, y-24, 12, 10); // skin
+      ctx.fillStyle = '#4f5d2f'; ctx.fillRect(x-8, y-14, 16, 16); // olive coat
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(x-7, y-14, 14, 3); // scarf
+    }
+    function drawDog(x, y) {
+      ctx.fillStyle = '#9ca3af'; ctx.fillRect(x-6, y-7, 12, 7);
+      ctx.fillStyle = '#7dd3fc'; ctx.fillRect(x-4, y-7, 8, 5); // blue sweater
+      ctx.fillStyle = '#d6c3a5'; ctx.fillRect(x+2, y-11, 6, 6);
+    }
+    function drawBoy(x, y) {
+      ctx.fillStyle = '#111827'; ctx.fillRect(x-7, y-32, 14, 8);
+      ctx.fillStyle = '#d4a373'; ctx.fillRect(x-5, y-27, 10, 9);
+      ctx.fillStyle = '#1e3a5f'; ctx.fillRect(x-8, y-18, 16, 18);
+    }
+    function drawGrinch(x, y) {
+      ctx.fillStyle = '#4d7c0f'; ctx.fillRect(x-7, y-24, 14, 18);
+      ctx.fillStyle = '#84cc16'; ctx.fillRect(x-6, y-28, 12, 9);
+    }
+    function drawSnowman(x, y) {
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath(); ctx.arc(x, y-8, 10, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y-22, 7, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#f97316'; ctx.fillRect(x, y-23, 6, 2);
+    }
+    function drawTree(x, y) {
+      ctx.fillStyle = '#78350f'; ctx.fillRect(x-8, y, 16, 24);
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath(); ctx.moveTo(x, y-75); ctx.lineTo(x-38, y+4); ctx.lineTo(x+38, y+4); ctx.fill();
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(x, y-78, 7, 0, Math.PI*2); ctx.fill();
+    }
+
+    function loop() {
+      if (modal.style.display !== 'flex') {
+        let dx = 0, dy = 0;
+        if (keys['arrowleft'] || keys['a']) dx -= 1;
+        if (keys['arrowright'] || keys['d']) dx += 1;
+        if (keys['arrowup'] || keys['w']) dy -= 1;
+        if (keys['arrowdown'] || keys['s']) dy += 1;
+        player.x = Math.max(20, Math.min(740, player.x + dx * player.spd));
+        player.y = Math.max(40, Math.min(410, player.y + dy * player.spd));
+        dog.x += (player.x - 24 - dog.x) * 0.1;
+        dog.y += (player.y + 8 - dog.y) * 0.1;
+      }
+
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 210, c.width, 46); // path
+
+      for (const m of memories) {
+        ctx.fillStyle = m.got ? '#38bdf8' : '#fbbf24';
+        ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, Math.PI*2); ctx.fill();
+      }
+      drawSnowman(snowman.x, snowman.y);
+      drawGrinch(grinch.x, grinch.y);
+      drawTree(tree.x, tree.y);
+      drawBoy(tree.x - 36, tree.y + 12);
+      drawDog(dog.x, dog.y);
+      drawGirl(player.x, player.y);
+
+      if (Math.hypot(player.x - grinch.x, player.y - grinch.y) < 42) {
+        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('[E / AÇÃO]', grinch.x - 28, grinch.y - 36);
+      }
+
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (const s of snow) {
+        s.y += s.s; if (s.y > 440) { s.y = -4; s.x = Math.random()*760; }
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
